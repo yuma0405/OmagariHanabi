@@ -1,0 +1,1090 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>大曲の花火 ― 競技花火の再現</title>
+<style>
+  :root{
+    --washi:#EDE6D6;
+    --washi-dim:rgba(237,230,214,.58);
+    --washi-faint:rgba(237,230,214,.22);
+    --kin:#F0C05A;
+    --ink:#050912;
+    --pad:clamp(16px,3.2vw,40px);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; background:var(--ink); color:var(--washi);
+    font-family:"Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans JP","Meiryo",sans-serif;
+    overflow:hidden; -webkit-font-smoothing:antialiased;
+  }
+  canvas{position:fixed; inset:0; width:100%; height:100%; display:block; pointer-events:none}
+
+  .frame{position:fixed; inset:0; pointer-events:none; padding:var(--pad);
+    display:grid; grid-template-rows:auto 1fr auto; gap:12px}
+
+  /* ── 表題 ── */
+  .masthead{display:flex; align-items:flex-start; gap:18px}
+  .eyebrow{
+    font-size:11px; letter-spacing:.42em; color:var(--washi-dim);
+    writing-mode:vertical-rl; margin-top:4px; padding-block:2px;
+    border-inline-start:1px solid var(--washi-faint); padding-inline-start:10px;
+  }
+  .title{
+    font-family:"Yu Mincho","Hiragino Mincho ProN","Noto Serif JP","MS PMincho",serif;
+    writing-mode:vertical-rl; font-weight:600;
+    font-size:clamp(30px,4.4vw,60px); letter-spacing:.16em; line-height:1;
+    margin:0; text-shadow:0 0 26px rgba(240,192,90,.28);
+  }
+
+  /* ── 玉名の札 ── */
+  .card{
+    justify-self:end; align-self:center; width:min(310px,72vw);
+    padding:20px 22px 18px; background:rgba(6,10,24,.5);
+    backdrop-filter:blur(7px); -webkit-backdrop-filter:blur(7px);
+    border:1px solid var(--washi-faint); border-top:2px solid var(--kin);
+    opacity:0; transform:translateY(8px); transition:opacity .5s ease, transform .5s ease;
+  }
+  .card.on{opacity:1; transform:none}
+  .card .no{font-size:10px; letter-spacing:.4em; color:var(--kin)}
+  .card .tama{
+    font-family:"Yu Mincho","Hiragino Mincho ProN","Noto Serif JP",serif;
+    font-size:clamp(23px,3.4vw,31px); margin:.35em 0 .2em; letter-spacing:.1em; line-height:1.25;
+  }
+  .card .kind{font-size:12.5px; color:var(--washi-dim); letter-spacing:.09em; line-height:1.7}
+  .card .point{
+    margin-top:14px; padding-top:12px; border-top:1px dashed var(--washi-faint);
+    font-size:12px; line-height:1.85; color:var(--washi-dim);
+  }
+  .card .point b{color:var(--washi); font-weight:600}
+
+  /* ── 操作卓 ── */
+  .dock{display:flex; flex-wrap:wrap; align-items:center; gap:10px; pointer-events:auto}
+  .seg{display:flex; border:1px solid var(--washi-faint)}
+  button{
+    font:inherit; font-size:12px; letter-spacing:.22em; color:var(--washi);
+    background:transparent; border:1px solid var(--washi-faint);
+    padding:11px 17px; cursor:pointer; transition:background .2s,color .2s,border-color .2s;
+  }
+  .seg button{border:0; border-inline-end:1px solid var(--washi-faint)}
+  .seg button:last-child{border-inline-end:0}
+  button:hover{background:rgba(237,230,214,.09)}
+  button[aria-pressed="true"]{background:var(--kin); color:#0A0C16; font-weight:700}
+  button:focus-visible{outline:2px solid var(--kin); outline-offset:3px}
+  .note{font-size:10.5px; letter-spacing:.14em; color:rgba(237,230,214,.34); margin-inline-start:auto;
+    font-variant-numeric:tabular-nums}
+
+  /* ── 歴代優勝パネル ── */
+  .roll{
+    position:fixed; inset-block:0; inset-inline-end:0; width:min(430px,100%);
+    background:rgba(4,7,17,.9); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+    border-inline-start:1px solid var(--washi-faint);
+    transform:translateX(101%); transition:transform .45s cubic-bezier(.4,0,.2,1);
+    pointer-events:auto; display:flex; flex-direction:column; z-index:5;
+  }
+  .roll.open{transform:none}
+  .roll header{padding:22px var(--pad) 14px; border-bottom:1px solid var(--washi-faint)}
+  .roll h2{
+    font-family:"Yu Mincho","Hiragino Mincho ProN","Noto Serif JP",serif;
+    font-size:23px; letter-spacing:.14em; margin:0 0 4px; font-weight:600;
+  }
+  .roll .sub{font-size:10.5px; letter-spacing:.16em; color:var(--washi-dim); line-height:1.7}
+  .count{margin-top:14px; display:flex; flex-wrap:wrap; gap:6px}
+  .count span{font-size:10px; letter-spacing:.08em; padding:4px 8px; border:1px solid var(--washi-faint); color:var(--washi-dim)}
+  .count span b{color:var(--kin); font-weight:700; margin-inline-start:5px}
+  .list{overflow-y:auto; flex:1; padding:6px 0 20px; -webkit-overflow-scrolling:touch}
+  .row{
+    display:grid; grid-template-columns:74px 1fr auto; align-items:baseline; gap:10px;
+    width:100%; text-align:start; padding:12px var(--pad); border:0; border-bottom:1px solid rgba(237,230,214,.09);
+    background:transparent; letter-spacing:normal; cursor:pointer;
+  }
+  .row:hover{background:rgba(240,192,90,.08)}
+  .row .yr{
+    font-family:"Yu Mincho","Hiragino Mincho ProN","Noto Serif JP",serif;
+    font-size:19px; letter-spacing:.02em; color:var(--kin);
+  }
+  .row .kai{font-size:9.5px; color:var(--washi-dim); letter-spacing:.1em; display:block}
+  .row .co{font-size:14px; letter-spacing:.04em}
+  .row .pref{font-size:10.5px; color:var(--washi-dim); letter-spacing:.1em}
+  .row.off{cursor:default; opacity:.42}
+  .row.off:hover{background:transparent}
+  .row.next{background:rgba(240,192,90,.06); border-inline-start:2px solid var(--kin)}
+  .row.next .co{color:var(--kin)}
+  .roll .src{padding:14px var(--pad) 22px; font-size:9.5px; line-height:1.9; color:rgba(237,230,214,.3)}
+  .close{position:absolute; inset-block-start:18px; inset-inline-end:16px; padding:7px 11px; font-size:11px}
+
+  @media (max-width:720px){
+    .eyebrow{display:none}
+    .title{writing-mode:horizontal-tb; letter-spacing:.24em}
+    .card{justify-self:stretch; align-self:end; width:auto}
+    .note{width:100%; margin:2px 0 0}
+    button{padding:10px 13px; letter-spacing:.14em}
+  }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div class="frame">
+  <header class="masthead">
+    <p class="eyebrow">全国花火競技大会 ／ 秋田県大仙市 雄物川河畔</p>
+    <h1 class="title">大曲の花火</h1>
+  </header>
+
+  <aside class="card" id="card" aria-live="polite">
+    <div class="no" id="no">競技番号 一番</div>
+    <div class="tama" id="tama">紅牡丹</div>
+    <div class="kind" id="kind">十号割物・牡丹</div>
+    <div class="point"><b>みどころ</b><br><span id="point">星の色が揃って開くか</span></div>
+  </aside>
+
+  <div class="dock">
+    <div class="seg" role="group" aria-label="部の切替">
+      <button id="btnDay" aria-pressed="false">昼の部</button>
+      <button id="btnNight" aria-pressed="true">夜の部</button>
+    </div>
+    <button id="btnNext">次の玉を打ち上げる</button>
+    <button id="btnFinale">大会提供花火</button>
+    <button id="btnRoll">歴代優勝</button>
+    <button id="btnSound" aria-pressed="false">音を出す</button>
+    <button id="btnLight" aria-pressed="false">軽量</button>
+    <span class="note" id="fps">コードで描いた再現です</span>
+  </div>
+</div>
+
+<aside class="roll" id="roll" aria-label="歴代の内閣総理大臣賞">
+  <button class="close" id="btnClose">閉じる ✕</button>
+  <header>
+    <h2>歴代 内閣総理大臣賞</h2>
+    <div class="sub">
+      全国花火競技大会の総合優勝者に贈られる、花火界の最高褒賞。<br>
+      2000年（第74回）に創設。2017年からは昼花火の部も審査対象。
+    </div>
+    <div class="count" id="count"></div>
+  </header>
+  <div class="list" id="list"></div>
+  <div class="src">
+    年をえらぶと、その年の一玉を打ち上げます。<br>
+    出典：全国花火競技大会（Wikipedia）／秋田魁新報／大仙経済新聞
+  </div>
+</aside>
+
+<script>
+(()=>{
+'use strict';
+const $=id=>document.getElementById(id);
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const pick=a=>a[(Math.random()*a.length)|0];
+const REDUCED=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ══════════════════════════════════════════════════════════════════
+   星の運動は閉じた式で解く。
+   ・半径方向 … 二次抗力のみの厳密解  s(t)=ln(1+k·v₀·t)/k
+   ・落下方向 … 終端速度 vt へ漸近する落ち方
+   打ち上げの瞬間に全粒子の初期値を GPU へ一度書けば、
+   あとは頂点シェーダが時刻 t を入れるだけで位置が出る。
+   ＝ 毎フレームの粒子更新（CPU）が存在しない。
+   尾は「同じ式を t-Δ, t-2Δ… で評価した点」を並べるだけで描ける。
+   ══════════════════════════════════════════════════════════════════ */
+
+const cvs=$('gl');
+const gl=cvs.getContext('webgl2',{alpha:false,antialias:false,depth:false,stencil:false,
+  premultipliedAlpha:false,powerPreference:'high-performance',desynchronized:true});
+if(!gl){
+  $('tama').textContent='WebGL2 が必要です';
+  $('kind').textContent='お使いのブラウザでは描画できません';
+  $('point').textContent='Chrome / Safari / Firefox の最新版でお試しください';
+  $('card').classList.add('on');
+  throw new Error('no webgl2');
+}
+const HALF=gl.getExtension('EXT_color_buffer_half_float')||gl.getExtension('EXT_color_buffer_float');
+const HDR=!!HALF;
+
+/* ── shader 道具 ── */
+function sh(type,src){
+  const s=gl.createShader(type); gl.shaderSource(s,src); gl.compileShader(s);
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)+'\n'+src);
+  return s;
+}
+function prog(vs,fs){
+  const p=gl.createProgram();
+  gl.attachShader(p,sh(gl.VERTEX_SHADER,vs)); gl.attachShader(p,sh(gl.FRAGMENT_SHADER,fs));
+  gl.linkProgram(p);
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const u={}; const n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);
+  for(let i=0;i<n;i++){const nm=gl.getActiveUniform(p,i).name.replace(/\[0\]$/,'');
+    u[nm]=gl.getUniformLocation(p,nm);}
+  return {p,u};
+}
+const VS_FULL=`#version 300 es
+const vec2 P[3]=vec2[3](vec2(-1.,-1.),vec2(3.,-1.),vec2(-1.,3.));
+out vec2 vUV;
+void main(){ vec2 p=P[gl_VertexID]; vUV=p*.5+.5; gl_Position=vec4(p,0.,1.); }`;
+
+/* ══ 星（光の粒） ══ */
+const VS_STAR=`#version 300 es
+precision highp float;
+layout(location=0) in vec4 A;   // p0.xy, v0.xy      [px, px/s]
+layout(location=1) in vec4 B;   // t0, life, k, vt
+layout(location=2) in vec4 C;   // size, seed, echoN, echoStep
+layout(location=3) in vec4 D;   // flags, intensity, changeAt, -
+layout(location=4) in vec4 c1;
+layout(location=5) in vec4 c2;
+uniform float uT,uG,uWind,uPS,uMaxPS;
+uniform vec2 uCss;
+out vec4 vCol; out float vShape;
+const float TAU=.9;
+float hash(float n){ return fract(sin(n*12.9898)*43758.5453123); }
+void main(){
+  float e=float(gl_InstanceID), eN=C.z;
+  float te=(uT-B.x)-e*C.w;
+  if(e>=eN||te<0.||te>=B.y){ gl_Position=vec4(2.,2.,2.,1.); gl_PointSize=0.; return; }
+  float sp=max(length(A.zw),1e-4), k=B.z, vt=B.w;
+  float s=log(1.+k*sp*te)/k;                                   // 抗力つきの飛距離
+  float fall=vt*te-(vt*vt/uG)*(1.-exp(-uG*te/vt));             // 終端速度へ漸近する落下
+  float drift=uWind*(te-TAU*(1.-exp(-te/TAU)));                // 川風
+  vec2 pos=A.xy+(A.zw/sp)*s+vec2(drift,fall);
+
+  float u=te/B.y, fl=D.x;
+  float glit=mod(fl,2.), twk=mod(floor(fl*.5),2.), ring=mod(floor(fl*.25),2.);
+
+  float br=(1.-u*u*u*u)*(1.-exp(-te*70.));                     // 定常燃焼→急に燃え尽きる
+  float fe=1.-e/max(eN,1.);
+  br*=fe*fe*(.3+.7*fe);                                        // 尾は根元ほど明るい
+  if(glit>.5) br*=.15+1.2*step(.42,hash(floor(te*26.)+C.y));   // 炭のちらつき（錦）
+  if(twk>.5)  br*=.55+.65*sin(te*46.+C.y*40.);                 // 点滅星
+
+  vec3 col=mix(c1.rgb,c2.rgb,smoothstep(D.z-.035,D.z+.035,u)); // 変化星
+  /* 燃え尽き際の冷え。炭の星（錦）は橙へ大きく落ち、
+     炎色反応で色を出す星は最後まで色を保つ */
+  col=mix(col,vec3(1.,.24,.045),smoothstep(.5,1.,u)*D.w);
+  col=mix(col,vec3(1.,.95,.85),exp(-te*13.));                  // 開発直後の白熱
+
+  float size=C.x*uPS*(1.-.5*e/max(eN,1.));
+  if(ring>.5){ size=C.x*uPS*(.3+3.4*u); br=(1.-u)*(1.-u); }    // 衝撃波の輪
+  gl_PointSize=clamp(size,1.,uMaxPS);
+  vCol=vec4(col,br*D.y); vShape=ring;
+  gl_Position=vec4(pos.x/uCss.x*2.-1., 1.-pos.y/uCss.y*2., 0.,1.);
+}`;
+const FS_STAR=`#version 300 es
+precision highp float;
+in vec4 vCol; in float vShape; uniform float uExp; out vec4 O;
+void main(){
+  vec2 d=gl_PointCoord-.5; float r2=dot(d,d)*4.;
+  if(r2>1.) discard;
+  float f;
+  if(vShape>.5){ float q=sqrt(r2)-.78; f=exp(-q*q*300.)*.45; }
+  else f=exp(-r2*7.)+.09*exp(-r2*1.5);
+  O=vec4(vCol.rgb*(vCol.a*f*uExp),1.);
+}`;
+
+/* ══ 煙 ══ */
+const VS_SMOKE=`#version 300 es
+precision highp float;
+layout(location=0) in vec4 A;
+layout(location=1) in vec4 B;   // t0, life, drag, buoy
+layout(location=2) in vec4 C;   // r0, seed, rmax, grow
+layout(location=3) in vec4 D;   // -, peak, -, -
+layout(location=4) in vec4 c1;
+layout(location=5) in vec4 c2;
+uniform float uT,uWind,uPS,uMaxPS; uniform vec2 uCss;
+out vec4 vCol; out float vSeed;
+void main(){
+  float te=uT-B.x;
+  if(te<0.||te>=B.y){ gl_Position=vec4(2.,2.,2.,1.); gl_PointSize=0.; return; }
+  float k=B.z;
+  vec2 pos=A.xy+A.zw*(1.-exp(-k*te))/k+vec2(uWind*te*.55, B.w*te*te*.5);
+  float u=te/B.y;
+  float r=C.z-(C.z-C.x)*exp(-C.w*te);
+  float a=smoothstep(0.,.1,u)*pow(1.-u,1.7)*D.y;
+  gl_PointSize=clamp(r*2.*uPS,2.,uMaxPS);
+  vCol=vec4(pow(c1.rgb,vec3(2.2)),a); vSeed=C.y;
+  gl_Position=vec4(pos.x/uCss.x*2.-1., 1.-pos.y/uCss.y*2., 0.,1.);
+}`;
+const FS_SMOKE=`#version 300 es
+precision highp float;
+in vec4 vCol; in float vSeed; out vec4 O;
+float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+float n2(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+  return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
+void main(){
+  vec2 d=gl_PointCoord-.5; float r2=dot(d,d)*4.;
+  if(r2>1.) discard;
+  vec2 q=gl_PointCoord*3.4+vSeed;
+  float fluff=.45+.85*(n2(q)*.65+n2(q*2.3)*.35);              // もやもやした縁
+  float a=vCol.a*exp(-r2*2.3)*fluff*(1.-r2*r2);
+  O=vec4(vCol.rgb*a,a);                                        // 乗算済みアルファ
+}`;
+
+/* ══ ブルーム（縮小→拡大の加算合成） ══ */
+const FS_DOWN=`#version 300 es
+precision highp float;
+uniform sampler2D uS; uniform vec2 uTx; in vec2 vUV; out vec4 O;
+void main(){
+  vec3 a=texture(uS,vUV+uTx*vec2(-1,-1)).rgb, b=texture(uS,vUV+uTx*vec2(1,-1)).rgb;
+  vec3 c=texture(uS,vUV+uTx*vec2(-1,1)).rgb,  d=texture(uS,vUV+uTx*vec2(1,1)).rgb;
+  O=vec4((a+b+c+d+texture(uS,vUV).rgb*4.)/8.,1.);
+}`;
+const FS_UP=`#version 300 es
+precision highp float;
+uniform sampler2D uS; uniform vec2 uTx; in vec2 vUV; out vec4 O;
+void main(){
+  vec3 s=texture(uS,vUV+uTx*vec2(-1,-1)).rgb+texture(uS,vUV+uTx*vec2(0,-1)).rgb*2.+texture(uS,vUV+uTx*vec2(1,-1)).rgb
+        +texture(uS,vUV+uTx*vec2(-1, 0)).rgb*2.+texture(uS,vUV).rgb*4.+texture(uS,vUV+uTx*vec2(1,0)).rgb*2.
+        +texture(uS,vUV+uTx*vec2(-1, 1)).rgb+texture(uS,vUV+uTx*vec2(0,1)).rgb*2.+texture(uS,vUV+uTx*vec2(1,1)).rgb;
+  O=vec4(s/16.,1.);
+}`;
+
+/* ══ 合成：空＋光＋煙＋川面の映り込み＋露出圧縮 ══ */
+const FS_COMP=`#version 300 es
+precision highp float;
+uniform sampler2D uSky,uScene,uBloom,uSmoke;
+uniform float uHz,uT,uExpo,uBl,uLit,uNight;
+uniform vec3 uFlash;
+in vec2 vUV; out vec4 O;
+vec3 lightAt(vec2 uv){ return texture(uScene,uv).rgb+texture(uBloom,uv).rgb*uBl; }
+void main(){
+  vec2 uv=vUV;
+  vec3 base=pow(texture(uSky,uv).rgb,vec3(2.2));               // 空はいったん線形へ
+  vec4 sm=texture(uSmoke,uv);
+  vec3 L;
+  if(uv.y>=uHz){
+    L=lightAt(uv);
+  }else{
+    /* 雄物川の水面。上半分の像を縦に潰して映し、帯ごとに横へ揺らす */
+    float d=uHz-uv.y, sy=uHz+d*2.15;
+    float w=sin(sy*74.-uT*1.7)*.0016*(.4+d*5.)+sin(sy*23.+uT*.9)*.0031*(.3+d*4.);
+    L=(sy<1.? lightAt(vec2(uv.x+w,sy)) : vec3(0.))*(.30*exp(-d*3.)+.05);
+    /* さざなみ。ひとつの周期だと縞に見えるので、粗細を重ねる */
+    L*=.80+.14*sin(uv.y*310.+sin(uv.x*31.+uT*1.1)*2.2)
+          +.13*sin(uv.y*137.-uT*2.3+uv.x*17.)
+          +.07*sin(uv.y*790.+uT*3.1);
+  }
+  float lit=1.-smoothstep(uHz-.14,1.,uv.y);                    // 地上ほど照らされる
+  base*=1.+uFlash*lit*2.2;
+  vec3 smk=sm.rgb*(uNight>.5 ? vec3(.16)+texture(uBloom,uv).rgb*2.4+uFlash*1.1 : vec3(1.));
+  vec3 col=base*(1.-sm.a)+smk+L;
+  col=vec3(1.)-exp(-col*uExpo);                                // 露出圧縮：芯は白へ飽和する
+  col=pow(col,vec3(1./2.2));
+  col+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.545)-.5)/255.;
+  O=vec4(col,1.);
+}`;
+
+const MAXPS=Math.min(320,gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE)[1]||64);
+const pStar=prog(VS_STAR,FS_STAR), pSmoke=prog(VS_SMOKE,FS_SMOKE);
+const pDown=prog(VS_FULL,FS_DOWN), pUp=prog(VS_FULL,FS_UP), pComp=prog(VS_FULL,FS_COMP);
+const vaoEmpty=gl.createVertexArray();
+
+/* ══ 粒子バッファ（リング） ══
+   1粒 72バイト。打ち上げ時にだけ書き込み、以後さわらない。 */
+const STRIDE=72;
+function makePool(cap){
+  const buf=gl.createBuffer(), vao=gl.createVertexArray();
+  gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+  gl.bufferData(gl.ARRAY_BUFFER,cap*STRIDE,gl.DYNAMIC_DRAW);
+  gl.bindVertexArray(vao);
+  const F=gl.FLOAT,U=gl.UNSIGNED_BYTE;
+  [[0,4,F,false,0],[1,4,F,false,16],[2,4,F,false,32],[3,4,F,false,48],
+   [4,4,U,true,64],[5,4,U,true,68]].forEach(([i,n,t,nm,o])=>{
+    gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i,n,t,nm,STRIDE,o);
+  });
+  gl.bindVertexArray(null);
+  return {buf,vao,cap,head:0,segs:[]};
+}
+const MAXSTAR=180000, MAXSMOKE=6000;
+const stars=makePool(MAXSTAR), smoke=makePool(MAXSMOKE);
+
+/* 積み場。星と煙は別の池なので、積み場も別に持つ */
+function Stage(cap){
+  const ab=new ArrayBuffer(STRIDE*cap);
+  return {cap,n:0,u8:new Uint8Array(ab),f32:new Float32Array(ab)};
+}
+const stgStar=Stage(7000), stgSmoke=Stage(1200);
+function put_(S,x,y,vx,vy,t0,life,k,vt,size,seed,eN,eStep,flags,inten,chg,extra,c1,c2){
+  if(S.n>=S.cap) return;
+  const o=S.n*STRIDE, f=o>>2, SF=S.f32, SU=S.u8;
+  SF[f]=x; SF[f+1]=y; SF[f+2]=vx; SF[f+3]=vy;
+  SF[f+4]=t0; SF[f+5]=life; SF[f+6]=k; SF[f+7]=vt;
+  SF[f+8]=size; SF[f+9]=seed; SF[f+10]=eN; SF[f+11]=eStep;
+  SF[f+12]=flags; SF[f+13]=inten; SF[f+14]=chg; SF[f+15]=extra;
+  SU[o+64]=c1[0]; SU[o+65]=c1[1]; SU[o+66]=c1[2]; SU[o+67]=255;
+  SU[o+68]=c2[0]; SU[o+69]=c2[1]; SU[o+70]=c2[2]; SU[o+71]=255;
+  S.n++;
+}
+const put=(...a)=>put_(stgStar,...a);
+/* 積み場の中身をリングへ流し込む。dieAt を憶えておき、時間で切り捨てる */
+function flush(pool,S,dieAt){
+  if(!S.n) return;
+  const n=Math.min(S.n,pool.cap);
+  if(pool.head+n>pool.cap) pool.head=0;
+  const a=pool.head, b=a+n;
+  pool.segs=pool.segs.filter(g=>g.b<=a||g.a>=b);
+  gl.bindBuffer(gl.ARRAY_BUFFER,pool.buf);
+  gl.bufferSubData(gl.ARRAY_BUFFER,a*STRIDE,S.u8,0,n*STRIDE);
+  pool.head=b; pool.segs.push({a,b,die:dieAt});
+  S.n=0;
+}
+/* 生きている区間を最大2本にまとめる（残りは頂点シェーダが時刻で捨てる） */
+function ranges(pool,now){
+  pool.segs=pool.segs.filter(g=>g.die>now);
+  if(!pool.segs.length) return null;
+  let lo=null,hi=null;
+  for(const g of pool.segs){
+    const t=(g.a<pool.head)?'lo':'hi';
+    const r=(t==='lo')?lo:hi, v=r?{a:Math.min(r.a,g.a),b:Math.max(r.b,g.b)}:{a:g.a,b:g.b};
+    if(t==='lo') lo=v; else hi=v;
+  }
+  return [lo,hi].filter(Boolean);
+}
+
+/* ══ 描画先 ══ */
+let W=0,H=0,HZ=0,RW=0,RH=0,PS=1,DPR=1,M=1,G=0,WIND=0;
+let renderScale=1, light=false, mode='night';
+const T0=performance.now()/1000;
+const now=()=>performance.now()/1000-T0;
+
+function tex(w,h,fmt,ifmt,type){
+  const t=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,t);
+  gl.texImage2D(gl.TEXTURE_2D,0,ifmt,w,h,0,fmt,type,null);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  return t;
+}
+function fbo(w,h,hdr){
+  const t=hdr&&HDR ? tex(w,h,gl.RGBA,gl.RGBA16F,gl.HALF_FLOAT) : tex(w,h,gl.RGBA,gl.RGBA8,gl.UNSIGNED_BYTE);
+  const f=gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER,f);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  return {f,t,w,h};
+}
+let scene=null, smokeFB=null, mips=[], skyTex=null;
+const skyCv=document.createElement('canvas'), sctx=skyCv.getContext('2d');
+
+function alloc(){
+  [scene,smokeFB,...mips].forEach(o=>{ if(o){gl.deleteFramebuffer(o.f); gl.deleteTexture(o.t);} });
+  mips=[];
+  scene=fbo(RW,RH,true);
+  smokeFB=fbo(Math.max(2,RW>>1),Math.max(2,RH>>1),true);
+  let w=RW>>1,h=RH>>1;
+  const levels=light?3:5;
+  for(let i=0;i<levels&&w>4&&h>4;i++){ mips.push(fbo(w,h,true)); w=Math.max(2,w>>1); h=Math.max(2,h>>1); }
+}
+
+/* ══ 空と河畔（2Dで一度だけ描き、テクスチャとして貼る） ══ */
+function seeded(s){ return()=>{ s=(s*16807)%2147483647; return s/2147483647; }; }
+function drawSky(){
+  const w=Math.min(1920,Math.round(W*Math.min(1.5,DPR))), h=Math.round(w*H/W);
+  skyCv.width=w; skyCv.height=h;
+  const hz=Math.round(h*HZ/H);
+  const g=sctx.createLinearGradient(0,0,0,hz);
+  if(mode==='night'){
+    g.addColorStop(0,'#010206'); g.addColorStop(.5,'#060B1D'); g.addColorStop(.86,'#101637'); g.addColorStop(1,'#1B1F42');
+  }else{
+    g.addColorStop(0,'#7BA8D2'); g.addColorStop(.55,'#B7CEE0'); g.addColorStop(1,'#DFE8EA');
+  }
+  sctx.fillStyle=g; sctx.fillRect(0,0,w,hz);
+
+  const r=seeded(20260829);
+  if(mode==='night'){
+    for(let i=0;i<260;i++){
+      const x=r()*w, y=r()*hz*.78, s=r()*r()*1.9+.35, a=(.12+r()*.6)*(1-y/hz*.65);
+      sctx.fillStyle='rgba(255,250,238,'+a.toFixed(3)+')';
+      sctx.beginPath(); sctx.arc(x,y,s,0,7); sctx.fill();
+    }
+    /* 地平近くの光害・靄 */
+    const hazy=sctx.createLinearGradient(0,hz*.6,0,hz);
+    hazy.addColorStop(0,'rgba(70,84,140,0)'); hazy.addColorStop(1,'rgba(118,110,146,.22)');
+    sctx.fillStyle=hazy; sctx.fillRect(0,hz*.6,w,hz*.4);
+  }else{
+    sctx.fillStyle='rgba(120,146,158,.36)'; sctx.beginPath(); sctx.moveTo(0,hz);
+    for(let x=0;x<=w;x+=w/16) sctx.lineTo(x,hz-(30+Math.sin(x*.004)*24+r()*26)*h/900);
+    sctx.lineTo(w,hz); sctx.fill();
+  }
+
+  /* 河畔の木立と観覧席の灯り */
+  const r2=seeded(770317), sc=h/900;
+  sctx.fillStyle=mode==='night'?'#02040A':'#485851';
+  sctx.beginPath(); sctx.moveTo(0,hz);
+  for(let x=0;x<=w;x+=7) sctx.lineTo(x,hz-(9+Math.sin(x*.03)*6+r2()*22)*sc);
+  sctx.lineTo(w,hz); sctx.closePath(); sctx.fill();
+  if(mode==='night'){
+    for(let i=0;i<150;i++){
+      const x=r2()*w, y=hz-(2+r2()*7)*sc, s=(.7+r2()*1.4)*sc;
+      sctx.fillStyle='rgba(255,190,104,'+(.2+r2()*.6).toFixed(3)+')';
+      sctx.beginPath(); sctx.arc(x,y,s,0,7); sctx.fill();
+    }
+  }
+
+  /* 雄物川 */
+  const rg=sctx.createLinearGradient(0,hz,0,h);
+  if(mode==='night'){ rg.addColorStop(0,'#0A1026'); rg.addColorStop(1,'#01030A'); }
+  else{ rg.addColorStop(0,'#9CB4C3'); rg.addColorStop(1,'#758C9C'); }
+  sctx.fillStyle=rg; sctx.fillRect(0,hz,w,h-hz);
+  if(mode==='night'){
+    /* 対岸の灯りが川面に伸びる */
+    for(let i=0;i<70;i++){
+      const x=r2()*w, len=(20+r2()*90)*sc;
+      const lg=sctx.createLinearGradient(0,hz,0,hz+len);
+      lg.addColorStop(0,'rgba(255,186,100,.20)'); lg.addColorStop(1,'rgba(255,186,100,0)');
+      sctx.fillStyle=lg; sctx.fillRect(x-1.2*sc,hz,2.4*sc,len);
+    }
+  }
+
+  if(!skyTex) skyTex=gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D,skyTex);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,skyCv);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+}
+
+function resize(){
+  DPR=Math.min(2,devicePixelRatio||1);
+  W=innerWidth; H=innerHeight; HZ=Math.round(H*.70);
+  M=H/560;                                   /* 画面の高さ＝およそ560メートル */
+  G=9.8*M;
+  cvs.width=Math.round(W*DPR); cvs.height=Math.round(H*DPR);
+  PS=Math.min(DPR,1.75)*renderScale*(light?.85:1);
+  RW=Math.max(64,Math.round(W*PS)); RH=Math.max(64,Math.round(H*PS));
+  alloc(); drawSky();
+}
+
+/* ══════════ 玉を組む ══════════
+   色は実際の炎色反応にならう。銅の青は本来くらい、マグネシウムの白は明るい。 */
+const COL={
+  beni:[255, 26, 34], daidai:[255,102, 20], kin:[255,158, 46], ki:[255,210, 58],
+  wakakusa:[ 86,255, 86], midori:[ 30,235,120], ruri:[ 46,110,255], fuji:[168, 92,255],
+  shiro:[255,247,232], momo:[255,120,180],
+};
+const NIGHT_COLORS=[COL.beni,COL.kin,COL.wakakusa,COL.ruri,COL.fuji,COL.shiro,COL.daidai,COL.momo];
+const INTEN=c=>c===COL.ruri?.62:c===COL.fuji?.72:c===COL.shiro?1.25:c===COL.beni?.92:1;
+
+/* 球面にまいた星を平面へ射影する。奥行きで大きさと明るさを少し変える */
+function sphere(n,out){
+  out.length=0;
+  for(let i=0;i<n;i++){
+    const th=Math.random()*Math.PI*2, z=Math.random()*2-1, s=Math.sqrt(1-z*z);
+    out.push(Math.cos(th)*s,Math.sin(th)*s,z);
+  }
+  return out;
+}
+const _s=[];
+/* 星の一群。V0[m/s], k[1/m], vt[m/s], R は速度のばらつき */
+function stars_(t0,x,y,n,o){
+  const V=o.V*M, k=o.k/M, vt=(o.vt||22)*M;
+  const jitter=o.jit??.05, eN=o.eN||2, eStep=(o.eSpan||.05)/Math.max(1,eN);
+  const c1=o.c1, c2=o.c2||o.c1, chg=o.chg??2, flags=(o.glit?1:0)+(o.twk?2:0);
+  const base=(o.inten??1)*INTEN(c1);
+  sphere(n|0,_s);
+  for(let i=0;i<_s.length;i+=3){
+    const dz=_s[i+2], sp=V*(1-jitter/2+Math.random()*jitter);
+    put(x,y,_s[i]*sp,_s[i+1]*sp, t0, o.life*(.94+Math.random()*.12), k, vt,
+        (o.size||2.6)*(1+.22*dz), Math.random()*99, eN, eStep,
+        flags, base*(.72+.34*(dz+1)*.5), chg,o.cool??.26, c1,c2);
+  }
+}
+/* 破裂の閃光と衝撃波。大玉の光は点で描くには広すぎるので、
+   芯だけを強く出してブルームに広げてもらう */
+function flashAt(t0,x,y,p){
+  put(x,y,0,0,t0,.07,.001,.01,  60*p,0, 1,0, 0, 6.4*p,2,0, COL.shiro,COL.shiro);
+  put(x,y,0,0,t0,.24,.001,.01,  34*p,0, 1,0, 0, 3.0*p,2,0, [255,236,196],[255,236,196]);
+  put(x,y,0,0,t0,.34,.001,.01,  74*p,0, 1,0, 4, .55*p,2,0, [255,232,190],[255,232,190]);
+}
+/* 打上筒の火。夜だけ、低く短くまたたく */
+function muzzle(t0,x,y){
+  put(x,y,0,0,t0,.07,.001,.01, 15,0, 1,0, 0, 1.3,2,0, [255,182,96],[255,150,60]);
+  for(let i=0;i<10;i++)
+    put(x,y,rnd(-26,26)*M,rnd(-46,-8)*M,t0,rnd(.2,.5),.04/M,18*M,
+        1.8,Math.random()*99,3,.02, 1,.7,2,.75, COL.kin,[255,80,20]);
+}
+/* 煙。半径は m で受け、px へ直す */
+function puff(t0,x,y,vx,vy,o){
+  if(light&&Math.random()<.55) return;
+  put_(stgSmoke,x,y,vx*M,vy*M,t0,o.life,o.drag??1.6,(o.buoy??-2)*M,
+      (o.r0??6)*M, Math.random()*99,(o.rmax??60)*M, o.grow??.5,
+      0,o.peak??.5,0,0, o.c,o.c);
+}
+
+/* 位置と速度を CPU 側でも同じ式で解く（親星→小割の受け渡しに使う） */
+function stateAt(x,y,vx,vy,k,vt,t){
+  const sp=Math.hypot(vx,vy)||1e-6;
+  const s=Math.log(1+k*sp*t)/k, v=sp/(1+k*sp*t);
+  const fall=vt*t-(vt*vt/G)*(1-Math.exp(-G*t/vt));
+  const vf=vt*(1-Math.exp(-G*t/vt));
+  const TAU=.9, drift=WIND*(t-TAU*(1-Math.exp(-t/TAU)));
+  return [x+vx/sp*s+drift, y+vy/sp*s+fall, vx/sp*v+WIND*(1-Math.exp(-t/TAU)), vy/sp*v+vf];
+}
+
+let qual=1;
+const S=()=>(light?.42:1)*qual*(REDUCED?.5:1);
+
+/* ══ 玉の種類 ══ */
+function burst(t0,x,y,e){
+  const q=S(), c=e.c||[COL.shiro], c2=e.c2||[COL.shiro];
+  const C1=pick(c), C2=pick(c2);
+  let dur=4;
+
+  if(e.type==='botan'){
+    /* 牡丹＝尾を引かない。星は丸く、いっせいに消える */
+    flashAt(t0,x,y,1);
+    stars_(t0,x,y,1400*q,{V:130,k:.0125,vt:24,life:2.9,size:3.1,c1:C1,eN:2,eSpan:.03,jit:.05});
+    dur=3.4;
+  }
+  else if(e.type==='core'){
+    /* 三重芯変化菊。親星は尾を引き、芯は内側ほど遅く、寿命を揃えて同時に消える */
+    flashAt(t0,x,y,1.25);
+    stars_(t0,x,y,900*q,{V:132,k:.0115,vt:21,life:3.6,size:2.7,c1:C1,c2:C2,chg:.5,
+                          eN:12,eSpan:.30,jit:.05});
+    [[.60,COL.shiro],[.41,COL.beni],[.24,COL.ki]].forEach(([f,col],i)=>{
+      stars_(t0,x,y,300*q,{V:132*f,k:.0115,vt:21*f,life:3.6,size:2.9,c1:col,eN:2,eSpan:.03,jit:.035});
+    });
+    dur=4.1;
+  }
+  else if(e.type==='kamuro'){
+    /* 錦冠。炭の星がちらつきながら、水面近くまで長く垂れる */
+    flashAt(t0,x,y,1.15);
+    stars_(t0,x,y,950*q,{V:95,k:.014,vt:31,life:6.0,size:2.9,c1:COL.kin,
+                          eN:14,eSpan:.42,jit:.10,glit:true,inten:1.15,cool:.8});
+    dur=6.6;
+  }
+  else if(e.type==='senrin'){
+    /* 昇朴付 小割千輪。親星が飛ぶ先を先に解いておき、子の破裂を最初から予約する */
+    flashAt(t0,x,y,1);
+    const k=.03/M, vt=16*M, V=76*M, plife=1.05, n=(96*q)|0;
+    sphere(n,_s);
+    for(let i=0;i<_s.length;i+=3){
+      const sp=V*(.97+Math.random()*.06), vx=_s[i]*sp, vy=_s[i+1]*sp;
+      put(x,y,vx,vy,t0,plife,k,vt, 2.2,Math.random()*99, 6,.02, 0,.8,2,.5, COL.shiro,COL.shiro);
+      const [cx,cy,cvx,cvy]=stateAt(x,y,vx,vy,k,vt,plife);
+      const col=pick([COL.beni,COL.ki,COL.wakakusa,COL.ruri,COL.fuji,COL.shiro]);
+      put(cx,cy,0,0,t0+plife,.10,.001,.01, 18,0,1,0, 0,1.4,2,0, COL.shiro,COL.shiro);
+      const m=(24*q)|0, sv=34*M;
+      for(let j=0;j<m;j++){
+        const th=Math.random()*Math.PI*2, z=Math.random()*2-1, s2=Math.sqrt(1-z*z);
+        put(cx,cy,cvx*.3+Math.cos(th)*s2*sv, cvy*.3+Math.sin(th)*s2*sv,
+            t0+plife,1.2*(.9+Math.random()*.2),.045/M,15*M,
+            2.3*(1+.2*z),Math.random()*99,2,.03, 0,INTEN(col),2,.3, col,col);
+      }
+    }
+    dur=2.9;
+  }
+  else if(e.type==='saturn'){
+    /* 型物「土星」。中心の球と、傾いた環 */
+    flashAt(t0,x,y,1.05);
+    stars_(t0,x,y,420*q,{V:56,k:.016,vt:22,life:3.2,size:2.9,c1:C2,eN:2,eSpan:.03,jit:.04});
+    const n=Math.max(60,(300*q)|0), V=132*M, k=.0125/M, vt=20*M, tilt=.30;
+    for(let i=0;i<n;i++){
+      const a=(i/n)*Math.PI*2+rnd(-.01,.01), rr=1+rnd(-.02,.02);
+      put(x,y,Math.cos(a)*V*rr, Math.sin(a)*V*tilt*rr, t0,3.2,k,vt,
+          2.7,Math.random()*99, 3,.03, 0,1,2,0, COL.kin,COL.kin);
+    }
+    dur=3.7;
+  }
+  else if(e.type==='yashi'){
+    /* 椰子。太い金の枝がゆっくり広がる */
+    flashAt(t0,x,y,1.1);
+    stars_(t0,x,y,180*q,{V:118,k:.010,vt:34,life:4.4,size:4.4,c1:COL.kin,
+                          eN:14,eSpan:.34,jit:.03,inten:1.2,cool:.72});
+    dur=5;
+  }
+  else if(e.type==='smoke'){
+    /* 昼花火・煙竜。五色の煙が真円に開き、しばらく空に残る */
+    sphere((190*q)|0,_s);
+    for(let i=0;i<_s.length;i+=3)
+      puff(t0,x,y,_s[i]*64*(.9+Math.random()*.2),_s[i+1]*64*(.9+Math.random()*.2),
+        {c:pick(c),r0:3,rmax:30,grow:.5,life:11,peak:.92,drag:2.2,buoy:-1.0});
+    dur=11.4;
+  }
+  else if(e.type==='parachute'){
+    sphere((70*q)|0,_s);
+    for(let i=0;i<_s.length;i+=3)
+      puff(t0,x,y,_s[i]*46,_s[i+1]*46,{c:pick(c),r0:3,rmax:20,grow:.6,life:6,peak:.85,drag:2.4,buoy:-.8});
+    /* 傘は同じ高さに開き、揃って降りてくる */
+    for(let i=0;i<12;i++)
+      puff(t0+rnd(0,.25),x+rnd(-110,110),y+rnd(-26,26),rnd(-3,3),rnd(4,7),
+        {c:pick(c),r0:7,rmax:24,grow:.34,life:13,peak:.8,drag:.5,buoy:.7});
+    dur=13.4;
+  }
+
+  /* 開いたあとに残る煙。夜は破裂光を受けて浮かびあがる */
+  if(mode==='night'&&!light){
+    const k=(8*q)|0;
+    for(let i=0;i<k;i++)
+      puff(t0+rnd(0,.3),x+rnd(-40,40),y+rnd(-40,40),rnd(-4,4),rnd(-5,2),
+        {c:[104,98,118],r0:14,rmax:78,grow:.34,life:13,peak:.25,drag:.9,buoy:-1.6});
+  }
+  return dur;
+}
+
+/* ══ 打ち上げ ══ */
+function launch(e,opt={}){
+  const t0=now();
+  const x=opt.x??W*rnd(.20,.80), top=opt.top??H*rnd(.10,.30);
+  const rise=opt.rise??rnd(2.5,3.0);
+  const k=.004/M, vt=42*M;
+  /* 目標の高さにちょうど届く初速を逆算する（開発点と打上音を合わせるため） */
+  const fall=vt*rise-(vt*vt/G)*(1-Math.exp(-G*rise/vt));
+  const need=(HZ-top)+fall;
+  const V=(Math.exp(k*need)-1)/(k*rise);
+  const vx=rnd(-6,6)*M;
+
+  if(mode==='night'){
+    /* 昇り。尾を長く引く一粒。速いので残像の間隔は細かく刻む */
+    put(x,HZ,vx,-V,t0,rise,k,vt, 3.4,Math.random()*99, 16,.011, 1,1.1,2,.7, COL.kin,[255,120,40]);
+    /* 昇りが散らす火の粉。位置は同じ式で先に解いておく */
+    const nsp=light?18:52;
+    for(let i=0;i<nsp;i++){
+      const tt=rise*(i+.5)/nsp;
+      const [px,py,pvx,pvy]=stateAt(x,HZ,vx,-V,k,vt,tt);
+      put(px,py,pvx*.12+rnd(-9,9)*M,pvy*.12+rnd(-2,14)*M, t0+tt,rnd(.35,.75),.03/M,20*M,
+          1.7,Math.random()*99, 3,.02, 1,.75,2,.8, COL.kin,[255,90,26]);
+    }
+    muzzle(t0,x,HZ-2);
+  }else{
+    /* 昼は光が見えない。昇りは白い煙の筋として残る */
+    const nsp=light?14:34;
+    for(let i=0;i<nsp;i++){
+      const tt=rise*(i+.5)/nsp;
+      const [px,py]=stateAt(x,HZ,vx,-V,k,vt,tt);
+      puff(t0+tt,px,py,rnd(-1.5,1.5),rnd(-1,1),
+        {c:[236,239,242],r0:2,rmax:11,grow:.5,life:5.5,peak:.55,drag:1.2,buoy:-.7});
+    }
+  }
+  puff(t0,x,HZ-2,rnd(-4,4),-14,
+    {c:mode==='night'?[108,98,110]:[226,230,234],r0:6,rmax:44,grow:.5,life:5,peak:.45,drag:1.4,buoy:-1});
+
+  const [bx,by]=stateAt(x,HZ,vx,-V,k,vt,rise);
+  const dur=burst(t0+rise,bx,by,e);
+  flush(stars,stgStar,t0+rise+dur+.4);
+  flush(smoke,stgSmoke,t0+rise+dur+16);
+
+  bursts.push({t:t0+rise,x:bx,y:by,p:e.type==='botan'||e.type==='core'?1:.85});
+  Snd.shot(t0,x,rise,bx,by,e.type);
+  return t0+rise;
+}
+const bursts=[];
+
+/* ══ 音（手続き生成。素材ファイルなし） ══ */
+const Snd=(()=>{
+  let ac=null,master=null,conv=null,NOISE=null,on=false;
+  function build(){
+    ac=new (window.AudioContext||window.webkitAudioContext)();
+    master=ac.createGain(); master.gain.value=.75; master.connect(ac.destination);
+    /* 河川敷の残響を、減衰する雑音で作る */
+    const len=(ac.sampleRate*2.4)|0, ir=ac.createBuffer(2,len,ac.sampleRate);
+    for(let ch=0;ch<2;ch++){ const d=ir.getChannelData(ch);
+      for(let i=0;i<len;i++){ const t=i/len; d[i]=(Math.random()*2-1)*Math.pow(1-t,3.4)*(i<ac.sampleRate*.02?.25:1); } }
+    conv=ac.createConvolver(); conv.buffer=ir;
+    const cg=ac.createGain(); cg.gain.value=.55; conv.connect(cg); cg.connect(master);
+    const nl=(ac.sampleRate*2)|0; NOISE=ac.createBuffer(1,nl,ac.sampleRate);
+    const nd=NOISE.getChannelData(0);
+    for(let i=0;i<nl;i++) nd[i]=Math.random()*2-1;
+  }
+  function noise(t,dur,rate){
+    const s=ac.createBufferSource(); s.buffer=NOISE; s.loop=true;
+    s.playbackRate.value=rate||1; s.start(t,Math.random()*1.5); s.stop(t+dur); return s;
+  }
+  function boom(t,pw,pan){
+    const src=noise(t,1.5,.55+Math.random()*.25);
+    const lp=ac.createBiquadFilter(); lp.type='lowpass'; lp.Q.value=1.1;
+    lp.frequency.setValueAtTime(1400,t); lp.frequency.exponentialRampToValueAtTime(80,t+.55);
+    const g=ac.createGain();
+    g.gain.setValueAtTime(.0001,t); g.gain.linearRampToValueAtTime(pw,t+.006);
+    g.gain.exponentialRampToValueAtTime(.0004,t+1.1);
+    const p=ac.createStereoPanner(); p.pan.value=pan;
+    src.connect(lp).connect(g).connect(p); p.connect(master); p.connect(conv);
+    /* 胴鳴り（腹に来る低い成分） */
+    const o=ac.createOscillator(); o.type='sine';
+    o.frequency.setValueAtTime(112,t); o.frequency.exponentialRampToValueAtTime(34,t+.4);
+    const og=ac.createGain(); og.gain.setValueAtTime(pw*.9,t); og.gain.exponentialRampToValueAtTime(.0003,t+.55);
+    o.connect(og).connect(p); o.start(t); o.stop(t+.6);
+  }
+  function crackle(t,n,dur,pan){
+    for(let i=0;i<n;i++){
+      const tt=t+Math.random()*dur, s=noise(tt,.05,1.6);
+      const hp=ac.createBiquadFilter(); hp.type='bandpass'; hp.frequency.value=1800+Math.random()*2600; hp.Q.value=2;
+      const g=ac.createGain(); g.gain.setValueAtTime(.09,tt); g.gain.exponentialRampToValueAtTime(.0002,tt+.045);
+      const p=ac.createStereoPanner(); p.pan.value=pan+rnd(-.35,.35);
+      s.connect(hp).connect(g).connect(p); p.connect(master);
+    }
+  }
+  function lift(t,pan){
+    const s=noise(t,.5,.9);
+    const bp=ac.createBiquadFilter(); bp.type='bandpass'; bp.Q.value=1.4;
+    bp.frequency.setValueAtTime(340,t); bp.frequency.exponentialRampToValueAtTime(90,t+.42);
+    const g=ac.createGain(); g.gain.setValueAtTime(.0001,t);
+    g.gain.linearRampToValueAtTime(.16,t+.02); g.gain.exponentialRampToValueAtTime(.0003,t+.5);
+    const p=ac.createStereoPanner(); p.pan.value=pan;
+    s.connect(bp).connect(g).connect(p); p.connect(master); p.connect(conv);
+  }
+  return {
+    toggle(){
+      if(!ac) build();
+      on=!on; if(on&&ac.state==='suspended') ac.resume();
+      return on;
+    },
+    /* 見えてから聞こえるまでの間を、実際の距離と音速でとる */
+    shot(t0,lx,rise,bx,by,type){
+      if(!on||!ac) return;
+      const base=ac.currentTime+.05+(t0-now());
+      const pan=Math.max(-1,Math.min(1,(bx/W-.5)*1.6));
+      const distL=Math.hypot(420,(HZ-HZ)/M+40)/343;
+      const h=(HZ-by)/M, distB=Math.hypot(420,h+30)/343;
+      lift(base+distL,(lx/W-.5)*1.6);
+      const pw=type==='senrin'?.30:type==='kamuro'?.34:.42;
+      boom(base+rise+distB,pw,pan);
+      if(type==='senrin') crackle(base+rise+distB+.35,70,1.6,pan);
+      if(type==='kamuro'||type==='yashi') crackle(base+rise+distB+.5,40,2.4,pan);
+    }
+  };
+})();
+
+/* ══ 番組 ══ */
+const C=COL;
+const NIGHT=[
+ {no:'一番',tama:'紅牡丹',kind:'十号割物・牡丹',point:'尾を引かない星が、真円に揃って開くか',type:'botan',c:[C.beni],c2:[C.shiro]},
+ {no:'二番',tama:'金雨',kind:'昇小花付・錦冠菊（にしきかむろ）',point:'金の尾が水面すれすれまで長く垂れるか',type:'kamuro',c:[C.kin],c2:[C.kin]},
+ {no:'三番',tama:'千華繚乱',kind:'昇朴付・小割千輪',point:'無数の小割が、一斉に音を揃えて開くか',type:'senrin',c:[C.shiro],c2:[C.beni]},
+ {no:'四番',tama:'環ノ星',kind:'創造花火・型物「土星」',point:'環が傾かず、崩れずに保たれるか',type:'saturn',c:[C.kin],c2:[C.ruri]},
+ {no:'五番',tama:'暁ノ環',kind:'昇曲導付・三重芯変化菊',point:'三つの芯が同心円を描き、外と同時に消えるか',type:'core',c:[C.wakakusa],c2:[C.beni]},
+ {no:'六番',tama:'黄金椰子',kind:'十号自由玉・椰子（やし）',point:'太い金の枝が、崩れず均等に伸びきるか',type:'yashi',c:[C.kin],c2:[C.kin]},
+];
+const DAY=[
+ {no:'一番',tama:'彩雲',kind:'割物・煙竜（えんりゅう）',point:'五色の煙が真円に開き、濁らずに残るか',type:'smoke',c:[C.beni,C.kin,C.ruri,C.wakakusa,C.fuji]},
+ {no:'二番',tama:'番傘',kind:'型物・落下傘',point:'傘が同じ高さに開き、揃って降りてくるか',type:'parachute',c:[C.beni,C.kin,C.shiro]},
+];
+
+let idx=0,nextAt=0,auto=!REDUCED,finaleUntil=0,finaleNext=0;
+function announce(e){
+  $('no').textContent='競技番号 '+e.no; $('tama').textContent=e.tama;
+  $('kind').textContent=e.kind; $('point').textContent=e.point;
+  const c=$('card'); c.classList.remove('on'); requestAnimationFrame(()=>c.classList.add('on'));
+}
+function next(){
+  const P=mode==='night'?NIGHT:DAY;
+  const e=P[idx%P.length]; idx++;
+  announce(e); launch(e);
+  nextAt=now()+(mode==='night'?6.2:8.2);
+}
+function finale(){
+  if(mode!=='night') setMode('night',true);
+  $('no').textContent='大会提供花火'; $('tama').textContent='ワイドスターマイン';
+  $('kind').textContent='雄物川河畔に幅900メートル。大曲の4社が1年かけて共同製作する';
+  $('point').textContent='フィナーレの速射連発と、一斉に上がる錦冠';
+  $('card').classList.add('on');
+  finaleUntil=now()+10; finaleNext=0; nextAt=finaleUntil+3;
+}
+function clearAll(){
+  stars.segs=[]; smoke.segs=[]; stars.head=0; smoke.head=0; bursts.length=0;
+}
+function setMode(m,quiet){
+  mode=m; idx=0; finaleUntil=0; clearAll(); drawSky();
+  $('btnNight').setAttribute('aria-pressed',m==='night');
+  $('btnDay').setAttribute('aria-pressed',m==='day');
+  $('btnFinale').style.opacity=m==='night'?1:.4;
+  if(!quiet) next();
+}
+
+/* ══ 歴代 内閣総理大臣賞 ══ */
+const WIN=[
+ [2025,97,'野村花火工業','茨城','10号芯入割物の部でも優勝。「昇曲導付 五重芯変化菊」'],
+ [2024,96,'小松煙火工業','秋田','2013年以来2度目。地元・大仙市の煙火店'],
+ [2023,95,'野村花火工業','茨城',''],
+ [2022,94,'マルゴー','山梨','3年ぶりに再開した大会での受賞'],
+ [2021,0,'','','新型コロナウイルスのため中止'],
+ [2020,0,'','','新型コロナウイルスのため中止'],
+ [2019,93,'野村花火工業','茨城',''],
+ [2018,92,'菊屋小幡花火店','群馬','2000年の第1回受賞から18年ぶり'],
+ [2017,91,'野村花火工業','茨城','この年から昼花火の部も審査対象に'],
+ [2016,90,'野村花火工業','茨城',''],
+ [2015,89,'イケブン','静岡','創造花火の部「宇宙誕生！ビッグバン現象と華麗なる星々」'],
+ [2014,88,'野村花火工業','茨城',''],
+ [2013,87,'小松煙火工業','秋田','この年から10号玉の部が芯入割物と自由玉に分かれる'],
+ [2012,86,'山内煙火店','山梨','創造花火の部「日本の花 〜侘寂〜」'],
+ [2011,85,'紅屋青木煙火店','長野',''],
+ [2010,84,'山﨑煙火製造所','茨城','大会100周年の年'],
+ [2009,83,'北日本花火興業','秋田','創造花火の部「え！アフロでマンボ!?」'],
+ [2008,82,'野村花火工業','茨城',''],
+ [2007,81,'野村花火工業','茨城','観客数が過去最高の約76万人を記録した年'],
+ [2006,80,'紅屋青木煙火店','長野','創造花火の部「我が麗しき日本の花火」'],
+ [2005,79,'野村花火工業','茨城',''],
+ [2004,78,'野村花火工業','茨城','創造花火の部「移りゆく季節の中で」'],
+ [2003,77,'磯谷煙火店','愛知','創造花火の部「踊るミラーボール」'],
+ [2002,76,'北日本花火興業','秋田','創造花火の部「ドラネコロックンロール」'],
+ [2001,75,'磯谷煙火店','愛知','創造花火の部「剣の舞」'],
+ [2000,74,'菊屋小幡花火店','群馬','内閣総理大臣賞が創設された最初の年'],
+];
+function buildRoll(){
+  const tally={};
+  WIN.forEach(w=>{ if(w[2]) tally[w[2]]=(tally[w[2]]||0)+1; });
+  $('count').innerHTML=Object.entries(tally).sort((a,b)=>b[1]-a[1]).slice(0,5)
+    .map(([k,v])=>`<span>${k}<b>${v}</b></span>`).join('');
+  const days=Math.ceil((new Date(2026,7,29)-new Date())/864e5);
+  const head=`<button class="row next" disabled>
+      <span class="yr">2026<span class="kai">第98回</span></span>
+      <span class="co">${days>0?'8月29日（土）開催予定　あと'+days+'日':'開催'}</span>
+      <span class="pref">大仙市</span></button>`;
+  const rows=WIN.map(([y,k,co,pref,note])=>{
+    if(!co) return `<button class="row off" disabled>
+      <span class="yr">${y}<span class="kai">中止</span></span>
+      <span class="co">${note}</span><span class="pref"></span></button>`;
+    return `<button class="row" data-y="${y}">
+      <span class="yr">${y}<span class="kai">第${k}回</span></span>
+      <span class="co">${co}</span><span class="pref">${pref}</span></button>`;
+  }).join('');
+  $('list').innerHTML=head+rows;
+  $('list').querySelectorAll('.row[data-y]').forEach(b=>{ b.onclick=()=>showYear(+b.dataset.y); });
+}
+function showYear(y){
+  const w=WIN.find(v=>v[0]===y); if(!w) return;
+  if(mode!=='night') setMode('night',true);
+  const n=WIN.filter(v=>v[2]===w[2]&&v[0]<=y).length;
+  $('no').textContent=`内閣総理大臣賞　${y}年（第${w[1]}回）`;
+  $('tama').textContent=w[2];
+  $('kind').textContent=`${w[3]}県　／　${n}度目の受賞`;
+  $('point').textContent=w[4]||'昼花火・10号玉・創造花火の総合評価による最高賞';
+  $('card').classList.add('on');
+  const t=NIGHT[(y*7)%NIGHT.length];
+  launch({...t,c:[NIGHT_COLORS[y%NIGHT_COLORS.length]],c2:[NIGHT_COLORS[(y+3)%NIGHT_COLORS.length]]});
+  finaleUntil=0; nextAt=now()+9;
+}
+
+/* ══════════ 毎フレーム ══════════ */
+function pass(fb,w,h){
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fb); gl.viewport(0,0,w,h);
+}
+function drawPool(pool,pr,t,inst){
+  const rs=ranges(pool,t); if(!rs) return 0;
+  gl.bindVertexArray(pool.vao);
+  let n=0;
+  for(const r of rs){ gl.drawArraysInstanced(gl.POINTS,r.a,r.b-r.a,inst); n+=r.b-r.a; }
+  return n;
+}
+let ft=16,lastT=0,live=0,flash=[0,0,0],reqScale=1,scaleT=0;
+
+function frame(){
+  requestAnimationFrame(frame);
+  const wall=performance.now();
+  const dt=lastT?Math.min(100,wall-lastT):16; lastT=wall;
+  if(document.hidden) return;
+  ft=ft*.92+dt*.08;
+  const t=now();
+
+  /* 自動画質。重ければ描画解像度と粒の量を落とし、余れば戻す */
+  if(ft>23&&qual>.45) qual-=.006; else if(ft<15&&qual<1) qual+=.003;
+  const want=ft>27?.62:ft>21?.78:1;
+  if(want!==reqScale&&wall-scaleT>1500){ reqScale=want; scaleT=wall;
+    if(Math.abs(want-renderScale)>.05){ renderScale=want; resize(); } }
+
+  /* 破裂の光が地上と煙を照らす。減衰させて合成へ渡す */
+  let fr=0,fg=0,fb2=0;
+  for(let i=bursts.length-1;i>=0;i--){
+    const b=bursts[i], a=t-b.t;
+    if(a<0) continue;
+    if(a>1.2){ bursts.splice(i,1); continue; }
+    const k=Math.exp(-a*3.4)*b.p;
+    fr+=k*1.0; fg+=k*.82; fb2+=k*.58;
+  }
+  flash=[Math.min(1.4,fr),Math.min(1.4,fg),Math.min(1.4,fb2)];
+
+  gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND);
+
+  /* ① 光の粒 → HDR バッファへ加算 */
+  pass(scene.f,scene.w,scene.h);
+  gl.clearColor(0,0,0,1); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.blendFunc(gl.ONE,gl.ONE);
+  gl.useProgram(pStar.p);
+  gl.uniform1f(pStar.u.uT,t); gl.uniform1f(pStar.u.uG,G);
+  gl.uniform1f(pStar.u.uWind,WIND); gl.uniform1f(pStar.u.uPS,PS);
+  gl.uniform2f(pStar.u.uCss,W,H); gl.uniform1f(pStar.u.uMaxPS,MAXPS);
+  gl.uniform1f(pStar.u.uExp,HDR?1:.55);
+  live=drawPool(stars,pStar,t,light?6:14);
+
+  /* ② 煙 → 半分の解像度へ（乗算済みアルファ） */
+  pass(smokeFB.f,smokeFB.w,smokeFB.h);
+  gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+  gl.useProgram(pSmoke.p);
+  gl.uniform1f(pSmoke.u.uT,t); gl.uniform1f(pSmoke.u.uWind,WIND);
+  gl.uniform1f(pSmoke.u.uPS,PS*.5); gl.uniform2f(pSmoke.u.uCss,W,H);
+  gl.uniform1f(pSmoke.u.uMaxPS,MAXPS);
+  drawPool(smoke,pSmoke,t,1);
+
+  /* ③ ブルーム。実写の花火が芯のまわりに滲むのは、要するにこれ */
+  gl.bindVertexArray(vaoEmpty);
+  gl.disable(gl.BLEND);
+  gl.useProgram(pDown.p); gl.uniform1i(pDown.u.uS,0); gl.activeTexture(gl.TEXTURE0);
+  let src=scene;
+  for(const m of mips){
+    pass(m.f,m.w,m.h);
+    gl.bindTexture(gl.TEXTURE_2D,src.t);
+    gl.uniform2f(pDown.u.uTx,.5/src.w,.5/src.h);
+    gl.drawArrays(gl.TRIANGLES,0,3);
+    src=m;
+  }
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE,gl.ONE);
+  gl.useProgram(pUp.p); gl.uniform1i(pUp.u.uS,0);
+  for(let i=mips.length-1;i>0;i--){
+    const s=mips[i], d=mips[i-1];
+    pass(d.f,d.w,d.h);
+    gl.bindTexture(gl.TEXTURE_2D,s.t);
+    gl.uniform2f(pUp.u.uTx,1/s.w,1/s.h);
+    gl.drawArrays(gl.TRIANGLES,0,3);
+  }
+
+  /* ④ 空・光・煙・川面を一度に合成し、露出を圧縮して画面へ */
+  gl.disable(gl.BLEND);
+  pass(null,cvs.width,cvs.height);
+  gl.useProgram(pComp.p);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,skyTex);   gl.uniform1i(pComp.u.uSky,0);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,scene.t);  gl.uniform1i(pComp.u.uScene,1);
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D,mips[0].t);gl.uniform1i(pComp.u.uBloom,2);
+  gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D,smokeFB.t);gl.uniform1i(pComp.u.uSmoke,3);
+  gl.uniform1f(pComp.u.uHz,1-HZ/H); gl.uniform1f(pComp.u.uT,t);
+  gl.uniform1f(pComp.u.uExpo,mode==='night'?1.15:1.0);
+  gl.uniform1f(pComp.u.uBl,HDR?.62:.85);
+  gl.uniform1f(pComp.u.uNight,mode==='night'?1:0);
+  gl.uniform3f(pComp.u.uFlash,flash[0],flash[1],flash[2]);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+
+  /* 進行 */
+  if(t<finaleUntil&&t>finaleNext){
+    finaleNext=t+rnd(.16,.34);
+    const e=pick(NIGHT);
+    launch({...e,c:[pick(NIGHT_COLORS)],c2:[pick(NIGHT_COLORS)]},
+      {x:W*rnd(.05,.95),top:H*rnd(.06,.40),rise:rnd(1.5,2.6)});
+  }
+  if(auto&&t>nextAt&&t>finaleUntil) next();
+}
+
+/* ══ 操作 ══ */
+addEventListener('resize',()=>{ clearTimeout(resize._t); resize._t=setTimeout(resize,160); });
+$('btnNext').onclick=()=>{ finaleUntil=0; next(); };
+$('btnFinale').onclick=finale;
+$('btnDay').onclick=()=>setMode('day');
+$('btnNight').onclick=()=>setMode('night');
+$('btnSound').onclick=e=>e.currentTarget.setAttribute('aria-pressed',Snd.toggle());
+$('btnLight').onclick=e=>{ light=!light; qual=1; renderScale=light?.7:1;
+  e.currentTarget.setAttribute('aria-pressed',light); resize(); clearAll(); };
+$('btnRoll').onclick=()=>$('roll').classList.toggle('open');
+$('btnClose').onclick=()=>$('roll').classList.remove('open');
+addEventListener('keydown',e=>{
+  if(e.key==='Escape') $('roll').classList.remove('open');
+  if(e.key===' '){ e.preventDefault(); finaleUntil=0; next(); }
+});
+setInterval(()=>{
+  $('fps').textContent=Math.round(1000/ft)+' fps ／ 星 '+live.toLocaleString()+(HDR?'':' ／ SDR');
+},700);
+
+buildRoll(); resize(); WIND=rnd(-3,3)*M; next(); requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
